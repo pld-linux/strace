@@ -21,12 +21,12 @@ Summary(ru.UTF-8):	Отслеживает и показывает системн
 Summary(tr.UTF-8):	Çalışan bir sürecin yaptığı sistem çağrılarını listeler
 Summary(uk.UTF-8):	Відслідковує та показує системні виклики, пов'язані із запущеним процесом
 Name:		strace
-Version:	7.2
+Version:	7.3
 Release:	1
 License:	LGPL v2.1+
 Group:		Development/Debuggers
 Source0:	https://github.com/strace/strace/releases/download/v%{version}/%{name}-%{version}.tar.xz
-# Source0-md5:	a91403939a36a75e9be4a95f5b8ffb8b
+# Source0-md5:	d981ce3db9601daa35adc1763f7335dd
 Source1:	%{name}.1.pl
 URL:		https://strace.io/
 # acl and libaio for headers only
