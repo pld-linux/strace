@@ -2,6 +2,85 @@ strace-k uses gensub(), which mawk does not have.
 strace-log-merge-suffix uses a pid that does not fit in the 32-bit arithmetic of
 mksh, which runs strace-log-merge; the kernel never gives pids above 2^22.
 
+Wrong assumptions about x32:
+  count_unknown*           syscall_0x40000224 is wider than the 16-column default
+  ioctl_pidfd_namespace    ioctl() of the x32 libc passes only 32 bits of its argument
+  printclockname, pselect6-success
+                           the kernel uses all 64 bits of a pointer argument, so with
+                           garbage in the upper half it is a different, bad address
+
+--- strace-7.4.orig/tests/count_unknown_many.test
++++ strace-7.4/tests/count_unknown_many.test
+@@ -17,7 +17,7 @@
+ 
+ cat > "$EXP" << '__EOF__'
+ % time     seconds  usecs/call     calls    errors syscall
+------- ----------- ----------- --------- --------- ----------------
++------ ----------- ----------- --------- --------- -----------------*
+ 100.00 +[^ ]+ +[^ ]+ +17 +17 +total
+ __EOF__
+ 
+--- strace-7.4.orig/tests/count_unknown_mixed.test
++++ strace-7.4/tests/count_unknown_mixed.test
+@@ -17,7 +17,7 @@
+ 
+ cat > "$EXP" << '__EOF__'
+ % time     seconds  usecs/call     calls    errors syscall
+------- ----------- ----------- --------- --------- ----------------
++------ ----------- ----------- --------- --------- -----------------*
+ 100.00 +[^ ]+ +[^ ]+ +2 +1 +total
+ __EOF__
+ 
+--- strace-7.4.orig/tests/count_unknown.test
++++ strace-7.4/tests/count_unknown.test
+@@ -17,7 +17,7 @@
+ 
+ cat > "$EXP" << '__EOF__'
+ % time     seconds  usecs/call     calls    errors syscall
+------- ----------- ----------- --------- --------- ----------------
++------ ----------- ----------- --------- --------- -----------------*
+ 100.00 +[^ ]+ +[^ ]+ +3 +3 +total
+ __EOF__
+ 
+--- strace-7.4.orig/tests/ioctl_pidfd_namespace.c
++++ strace-7.4/tests/ioctl_pidfd_namespace.c
+@@ -45,9 +45,9 @@
+ 		{ ARG_STR(PIDFD_GET_UTS_NAMESPACE) },
+ 		{ ARG_STR(_IOC(_IOC_NONE, 0xff, 0xfe, 0xfd)) }
+ 	};
+-	static const kernel_ulong_t args[] = {
++	static const unsigned long args[] = {
+ 		0,
+-		(kernel_ulong_t) 0xfacefeeddeadbeefULL
++		(unsigned long) 0xfacefeeddeadbeefULL
+ 	};
+ 
+ 	for (unsigned int i = 0; i < ARRAY_SIZE(cmds); ++i) {
+--- strace-7.4.orig/tests/printclockname.c
++++ strace-7.4/tests/printclockname.c
+@@ -24,7 +24,7 @@
+ 	static const kernel_ulong_t fill =
+ 		(kernel_ulong_t) 0xdefaced00000000ULL;
+ 	const kernel_ulong_t arg1 = id | fill;
+-	const kernel_ulong_t arg2 = f8ill_ptr_to_kulong(ts);
++	const kernel_ulong_t arg2 = (uintptr_t) ts;
+ 	const long rc = syscall(__NR_clock_getres, arg1, arg2,
+ 				bad, bad, bad, bad);
+ 	errstr = sprintrc(rc);
+--- strace-7.4.orig/tests/pselect6-success.c
++++ strace-7.4/tests/pselect6-success.c
+@@ -30,8 +30,9 @@
+ {
+ 	const kernel_ulong_t fill = (kernel_ulong_t) 0xdefaced00000000ULL;
+ 
+-	return syscall(SYSCALL_NR, fill | 8, f8ill_ptr_to_kulong(rfds),
+-		       f8ill_ptr_to_kulong(wfds), f8ill_ptr_to_kulong(efds),
++	return syscall(SYSCALL_NR, fill | 8, (kernel_ulong_t) (uintptr_t) rfds,
++		       (kernel_ulong_t) (uintptr_t) wfds,
++		       (kernel_ulong_t) (uintptr_t) efds,
+ 		       0, 0);
+ }
+ 
 --- strace-7.4.orig/tests/strace-k.test
 +++ strace-7.4/tests/strace-k.test
 @@ -20,6 +20,7 @@

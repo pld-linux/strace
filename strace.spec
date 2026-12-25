@@ -23,7 +23,7 @@ Summary(tr.UTF-8):	Çalışan bir sürecin yaptığı sistem çağrılarını li
 Summary(uk.UTF-8):	Відслідковує та показує системні виклики, пов'язані із запущеним процесом
 Name:		strace
 Version:	7.4
-Release:	1
+Release:	2
 License:	LGPL v2.1+
 Group:		Development/Debuggers
 Source0:	https://github.com/strace/strace/releases/download/v%{version}/%{name}-%{version}.tar.xz
@@ -117,15 +117,13 @@ Doda wtedy upływający czas dla każdego procesu.
 %prep
 %setup -q
 %patch -P0 -p1
+# each ABI has its own copy of the tests
+%patch -P0 -p2 -d tests-m32
+%patch -P0 -p2 -d tests-mx32
 
 # generic header, absent from upstream git; it hides the system one and makes
 # __kernel_long_t 4 bytes long on x32, which breaks decoding of 64-bit arguments
 %{__rm} bundled/linux/include/uapi/asm/posix_types.h
-
-# each ABI has its own copy of the tests
-for d in tests-m32 tests-mx32; do
-	cp -p tests/strace-k.test tests/strace-log-merge-suffix.test $d
-done
 
 # the tests need descriptors above 2 passed to programs and a shell that dies
 # from SIGTERM; mksh does neither
@@ -151,7 +149,8 @@ CFLAGS="%{rpmcflags} -fPIE"
 # build the test programs in parallel, but limit the tests themselves:
 # they are timing sensitive (https://github.com/strace/strace/issues/74)
 %{__make} check TESTS=
-%{__make} -j8 check
+# not VERBOSE=1, it also turns on set -x in the tests
+%{__make} -j8 check || { cat tests*/test-suite.log; exit 1; }
 %endif
 
 %install
