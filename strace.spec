@@ -2,7 +2,7 @@
 # Conditional build:
 %bcond_without	libunwind	# strack tracing using libunwind
 %bcond_without	libiberty	# symbol demangling in stack backtraces
-%bcond_without	tests		# unit tests running
+%bcond_without	tests		# unit tests running (spawning over 128 processes)
 #
 %ifnarch %{ix86} %{x8664} x32 %{arm} hppa ia64 mips ppc ppc64 sh
 %undefine	with_libunwind
@@ -44,6 +44,9 @@ BuildRequires:	ncurses-devel
 BuildRequires:	tar >= 1:1.22
 BuildRequires:	xz
 BuildRoot:	%{tmpdir}/%{name}-%{version}-root-%(id -u -n)
+
+# tests rely on assert(); no planin asserts (just static_asserts) used in regular code
+%define		filterout_cpp	-DNDEBUG
 
 %description
 Strace prints a record of each system call another program makes,
