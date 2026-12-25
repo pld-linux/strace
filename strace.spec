@@ -2,6 +2,7 @@
 # Conditional build:
 %bcond_without	libunwind	# strack tracing using libunwind
 %bcond_without	libiberty	# symbol demangling in stack backtraces
+%bcond_without	tests		# unit tests running
 #
 %ifnarch %{ix86} %{x8664} x32 %{arm} hppa ia64 mips ppc ppc64 sh
 %undefine	with_libunwind
@@ -21,18 +22,23 @@ Summary(ru.UTF-8):	Отслеживает и показывает системн
 Summary(tr.UTF-8):	Çalışan bir sürecin yaptığı sistem çağrılarını listeler
 Summary(uk.UTF-8):	Відслідковує та показує системні виклики, пов'язані із запущеним процесом
 Name:		strace
-Version:	7.3
+Version:	7.4
 Release:	1
 License:	LGPL v2.1+
 Group:		Development/Debuggers
 Source0:	https://github.com/strace/strace/releases/download/v%{version}/%{name}-%{version}.tar.xz
-# Source0-md5:	d981ce3db9601daa35adc1763f7335dd
+# Source0-md5:	633daa1ca8a7fdd9b03f0dd7a33004da
 Source1:	%{name}.1.pl
+Patch0:		%{name}-tests.patch
 URL:		https://strace.io/
 # acl and libaio for headers only
 BuildRequires:	acl-devel
 %{?with_libiberty:BuildRequires:	binutils-devel >= 4:2.30-1}
+%{?with_tests:BuildRequires:	bash}
+BuildRequires:	elfutils-devel >= 0.164
+%{?with_tests:BuildRequires:	gawk}
 BuildRequires:	libaio-devel
+BuildRequires:	libselinux-devel
 %{?with_libunwind:BuildRequires:	libunwind-devel}
 BuildRequires:	ncurses-devel
 BuildRequires:	tar >= 1:1.22
@@ -110,6 +116,20 @@ Doda wtedy upływający czas dla każdego procesu.
 
 %prep
 %setup -q
+%patch -P0 -p1
+
+# generic header, absent from upstream git; it hides the system one and makes
+# __kernel_long_t 4 bytes long on x32, which breaks decoding of 64-bit arguments
+%{__rm} bundled/linux/include/uapi/asm/posix_types.h
+
+# each ABI has its own copy of the tests
+for d in tests-m32 tests-mx32; do
+	cp -p tests/strace-k.test tests/strace-log-merge-suffix.test $d
+done
+
+# the tests need descriptors above 2 passed to programs and a shell that dies
+# from SIGTERM; mksh does neither
+%{__sed} -i -e 's,#!/bin/sh,#!/bin/bash,' tests*/*.test tests*/gen_tests.sh
 
 %build
 %if %{with libunwind}
@@ -122,8 +142,17 @@ CFLAGS="%{rpmcflags} -fPIE"
 %configure \
 	%{!?with_libiberty:--without-libiberty} \
 	%{!?with_libunwind:--without-libunwind} \
+	--with-libdw \
+	--with-libselinux \
 	--enable-mpers=%{?with_mpers:yes}%{!?with_mpers:no}
 %{__make}
+
+%if %{with tests}
+# build the test programs in parallel, but limit the tests themselves:
+# they are timing sensitive (https://github.com/strace/strace/issues/74)
+%{__make} check TESTS=
+%{__make} -j8 check
+%endif
 
 %install
 rm -rf $RPM_BUILD_ROOT

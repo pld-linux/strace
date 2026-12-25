@@ -1,0 +1,42 @@
+strace-k uses gensub(), which mawk does not have.
+strace-log-merge-suffix uses a pid that does not fit in the 32-bit arithmetic of
+mksh, which runs strace-log-merge; the kernel never gives pids above 2^22.
+
+--- strace-7.4.orig/tests/strace-k.test
++++ strace-7.4/tests/strace-k.test
+@@ -20,6 +20,7 @@
+ [ -f /proc/self/maps ] ||
+ 	framework_skip_ '/proc/self/maps is not available'
+ 
++check_prog gawk
+ check_prog grep
+ check_prog readlink
+ check_prog sed
+@@ -109,7 +110,7 @@
+     awk_script="${awk_script_common}${awk_script_source}"
+ fi
+ 
+-awk "${awk_script}" "$LOG" > "$OUT"
++gawk "${awk_script}" "$LOG" > "$OUT"
+ 
+ LC_ALL=C grep -E -x -f "$expected" < "$OUT" > /dev/null || {
+ 	cat >&2 <<__EOF__
+--- strace-7.4.orig/tests/strace-log-merge-suffix.test
++++ strace-7.4/tests/strace-log-merge-suffix.test
+@@ -11,14 +11,14 @@
+ 
+ rm -f -- "$LOG".[0-9]*
+ 
+-echo '3456789012.345678 +++ exited with 3 +++' > "$LOG".4294967295
++echo '3456789012.345678 +++ exited with 3 +++' > "$LOG".2147483647
+ echo '1234567890.123456 +++ exited with 2 +++' > "$LOG".65535
+ echo '2345678901.234567 +++ exited with 1 +++' > "$LOG".1
+ 
+ cat > "$EXP" <<'EOF'
+ 65535      1234567890.123456 +++ exited with 2 +++
+ 1          2345678901.234567 +++ exited with 1 +++
+-4294967295 3456789012.345678 +++ exited with 3 +++
++2147483647 3456789012.345678 +++ exited with 3 +++
+ EOF
+ 
+ "$srcdir"/../src/strace-log-merge "$LOG" > "$OUT" 2> "$LOG" ||
